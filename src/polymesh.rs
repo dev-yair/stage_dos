@@ -72,7 +72,7 @@ impl Shape for PolyMesh{
 
 
 
-        Some(Hit{t: th, p, n, mat: &self.mat})
+        Some(Hit{t: th, p, n, mat: &self.mat, uv:None})
     }
 }
 

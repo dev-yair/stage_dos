@@ -1,7 +1,8 @@
-use glam::{Vec3};
+use glam::{Vec3, Vec2};
 use crate::shapes::{Hit, Shape};
 use crate::transform::Transform;
 use crate::material::Material;
+use std::f32::consts::{PI, TAU};
 
 pub struct Sphere{
 
@@ -43,10 +44,19 @@ impl Shape for Sphere{
 
         let p = e + t * d;
 
-        Some(Hit {t, p, n: (p - cent) / rad, mat:&self.mat})
+        let n = (p - cent)/rad;
+
+        Some(Hit {t, p, n, mat:&self.mat, uv:Some(spherical_uv(n))})
     }
 
     
+}
+
+fn spherical_uv(n: Vec3) -> Vec2{
+    let phi = (-n.z).atan2(n.x).rem_euclid(TAU);
+    let theta = n.y.clamp(-1.0, 1.0).acos();
+
+    Vec2::new(phi/TAU,  theta/PI)
 }
 
 #[cfg(test)]

@@ -41,11 +41,16 @@ fn shade_pixel(hit: &Hit, scene: &Scene, d: Vec3) -> Vec3{
     // calculating v
     let v = -d.normalize();
 
-    let mut color = hit.mat.diffuse * scene.ambient;
+    let kd = match (&hit.mat.texture, hit.uv){
+        (Some(tex), Some(uv)) => hit.mat.diffuse * tex.sample_nearest(uv), 
+        _=> hit.mat.diffuse,
+    };
+
+    let mut color = kd * scene.ambient;
 
     for light in &scene.lights {
 
-        let direc = (light.position - hit.p);
+        let direc = light.position - hit.p;
         let direc_length = direc.length();
         let l = direc.normalize();
 
@@ -63,7 +68,7 @@ fn shade_pixel(hit: &Hit, scene: &Scene, d: Vec3) -> Vec3{
 
         let spec_fac = hit.n.dot(h).max(0.0).powf(hit.mat.shininess);
         
-        color += (hit.mat.diffuse * light.intensity * diffuse_fac) + 
+        color += (kd * light.intensity * diffuse_fac) + 
             (hit.mat.specular * light.intensity * spec_fac);
 
         

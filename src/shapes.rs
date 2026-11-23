@@ -1,4 +1,4 @@
-use glam::Vec3;
+use glam::{Vec3, Vec2};
 use crate::material::Material;
 
 pub struct Hit<'a>{
@@ -6,7 +6,8 @@ pub struct Hit<'a>{
     pub t: f32,             // ray parameter at the hit 
     pub p: Vec3,            // hit point = e + t * d    
     pub n: Vec3,            // unit surface normal at p 
-    pub mat: &'a Material   // from the shape that gets hit
+    pub mat: &'a Material,   // from the shape that gets hit
+    pub uv: Option<Vec2>
 }
 
 

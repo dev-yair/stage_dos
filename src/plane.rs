@@ -35,7 +35,7 @@ impl Shape for Plane{
 
         let n = if denom < 0.0 { n } else {-n};     //face the ray
 
-        Some(Hit{t, p: e + t * d, n, mat: &self.mat})
+        Some(Hit{t, p: e + t * d, n, mat: &self.mat, uv: None})
 
     }
 
