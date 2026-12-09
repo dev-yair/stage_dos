@@ -34,13 +34,19 @@ impl Scene{
 
     }
 
-    pub fn closest_hit(&self, e: Vec3, d: Vec3, t_min: f32, t_max: f32,) -> Option<Hit<'_>>{
+     pub fn closest_hit(&self, e: Vec3, d: Vec3, t_min: f32, t_max: f32,) -> Option<Hit<'_>>{
 
         let mut closest = t_max; 
         let mut best : Option<Hit> = None;
+        let inv_d = d.recip();          // phase 3: for the box tests below
 
         for shape in &self.shapes{
             // shape is a &Box<dyn Shape> 
+
+            // phase 3: skip the shape with one box test if the ray misses its bounds
+            if let Some(b) = shape.bounds() {
+                if !b.hit(e, inv_d, t_min, closest) { continue; }
+            }
 
             if let Some(h) = shape.hit(e, d, t_min, closest){
 
@@ -57,8 +63,14 @@ impl Scene{
     pub fn any_hit(&self, e: Vec3, d:Vec3, t_min: f32, t_max: f32) -> bool{
 
 
+        let inv_d = d.recip();
+
         for shape in &self.shapes{
-            
+
+            if let Some(b) = shape.bounds() {
+                if !b.hit(e, inv_d, t_min, t_max) { continue; }
+            }
+
             if shape.hit(e, d, t_min, t_max).is_some(){
                 return true;
             }

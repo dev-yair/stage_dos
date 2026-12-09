@@ -1,6 +1,7 @@
 use glam::Vec3;
 use crate::shapes::{Hit, Shape};
 use crate::material::Material;
+use crate::bvh::{Aabb, Bvh, bvh_enabled};
 
 
 pub struct PolyMesh{
@@ -10,6 +11,9 @@ pub struct PolyMesh{
     pos_index: Vec<[usize; 3]>,
     norm_index: Vec<[usize; 3]>,
     mat: Material,
+    //Phase 3 BVH optional implentation
+    bvh: Bvh, 
+    bounds: Aabb
 
 }
 
@@ -20,8 +24,44 @@ impl PolyMesh{
             
             assert_eq!(pos_index.len(), norm_index.len());
 
-             Self{positions, normals, pos_index, norm_index, mat}
+            // one box per triangle, then the tree over those boxes
+            let tri_boxes: Vec<Aabb> = pos_index.iter()
+                .map(|&[a, b, c]| Aabb::of_points(&[positions[a], positions[b], positions[c]]))
+                .collect();
+            let bvh = Bvh::build(&tri_boxes);
+            let bounds = Aabb::of_points(&positions);
+
+             Self{positions, normals, pos_index, norm_index, mat, bvh, bounds}
     
+    }
+
+    // The closest triangle the ray hits: (t, beta, gamma, triangle index).
+    // With the BVH: only triangles in boxes the ray enters.
+    // Without (USE_BVH off, to time it): every triangle, as before phase 3.
+    pub fn closest_triangle(&self, e: Vec3, d: Vec3, t_min: f32, t_max: f32, use_bvh: bool)
+            -> Option<(f32, f32, f32, usize)> {
+
+        let mut best: Option<(f32, f32, f32, usize)> = None;
+
+        if use_bvh {
+            self.bvh.traverse(e, d, t_min, t_max, |tri, closest| {
+                let ([a, b, c], _) = self.fetch_tri(tri);
+                let (th, beta, gamma) = hit_tri(a, b, c, e, d, t_min, closest)?;
+                best = Some((th, beta, gamma, tri));
+                Some(th)
+            });
+        } else {
+            let mut closest = t_max;
+            for t in 0..self.num_tri(){
+                let ([a, b, c], [_, _, _]) = self.fetch_tri(t);
+                if let Some((th, beta, gamma)) = hit_tri(a, b, c, e, d, t_min, closest){
+                    closest = th;
+                    best = Some((th, beta, gamma, t));
+                }
+            }
+        }
+
+        best
     }
 
     pub fn num_tri(&self) -> usize {
@@ -52,17 +92,9 @@ impl Shape for PolyMesh{
     fn hit(&self, e: Vec3, d: Vec3, t_min: f32, t_max: f32) -> Option<Hit<'_>>{
 
         let mut closest = t_max;
-        let mut best: Option<(f32, f32, f32, usize)> = None;
-    
-        for t in 0..self.num_tri(){
-            let ([a, b, c], [_, _, _]) = self.fetch_tri(t);
-            if let Some((th, beta, gamma)) = hit_tri(a, b, c, e, d, t_min, closest){
-                closest = th;
-                best = Some((th, beta, gamma, t));
-            }
-        }
+        // phase 3: the triangle search moved into closest_triangle (BVH or brute force)
+        let (th, beta, gamma, tri) = self.closest_triangle(e, d, t_min, t_max, bvh_enabled())?;
 
-        let (th, beta, gamma, tri) = best?;
         let ([a, b, c], [na, nb, nc]) = self.fetch_tri(tri);
         
         // smooth (shading) normal: blend of the 3 vertex normals
@@ -86,6 +118,13 @@ impl Shape for PolyMesh{
 
         Some(Hit{t: th, p, n, mat: &self.mat, uv:None, front_face})
     }
+
+    fn bounds(&self) -> Option<Aabb> {
+
+        Some(self.bounds)
+
+    }
+
 }
 
 fn hit_tri(a: Vec3, b: Vec3, c: Vec3, e: Vec3, d: Vec3, t_min: f32, t_max: f32)
@@ -537,6 +576,61 @@ mod tests {
         let h = m.hit(Vec3::ZERO, Vec3::new(0.0, 0.0, -1.0), 1e-3, f32::INFINITY).unwrap();
         assert!(h.front_face);
         assert!((h.n - Vec3::Z).length() < 1e-5);
+    }
+
+    // ---------- phase 3: BVH ----------
+
+    // 2000 random triangles in a 10-unit cube: a messy, overlapping soup
+    fn soup() -> PolyMesh {
+        use rand::{RngExt, SeedableRng, rngs::StdRng};
+        let mut rng = StdRng::seed_from_u64(42);
+        let mut positions = Vec::new();
+        let mut pos_index = Vec::new();
+        for t in 0..2000 {
+            let center = Vec3::new(rng.random_range(-5.0..5.0), rng.random_range(-5.0..5.0), rng.random_range(-5.0..5.0));
+            for _ in 0..3 {
+                let jitter = Vec3::new(rng.random_range(-0.5..0.5), rng.random_range(-0.5..0.5), rng.random_range(-0.5..0.5));
+                positions.push(center + jitter);
+            }
+            pos_index.push([3 * t, 3 * t + 1, 3 * t + 2]);
+        }
+        let n = pos_index.len();
+        PolyMesh::new(positions, vec![Vec3::Z], pos_index, vec![[0, 0, 0]; n], gray())
+    }
+
+    #[test]
+    fn bvh_finds_exactly_what_brute_force_finds() {
+        // the handout's correctness check: same closest triangle, same t, for every ray
+        use rand::{RngExt, SeedableRng, rngs::StdRng};
+        let m = soup();
+        let mut rng = StdRng::seed_from_u64(7);
+        let mut hits = 0;
+        for _ in 0..3000 {
+            let e = Vec3::new(rng.random_range(-8.0..8.0), rng.random_range(-8.0..8.0), 12.0);
+            let target = Vec3::new(rng.random_range(-6.0..6.0), rng.random_range(-6.0..6.0), rng.random_range(-6.0..6.0));
+            let d = target - e;
+            let fast = m.closest_triangle(e, d, 1e-3, f32::INFINITY, true);
+            let slow = m.closest_triangle(e, d, 1e-3, f32::INFINITY, false);
+            match (fast, slow) {
+                (None, None) => {}
+                (Some(f), Some(s)) => {
+                    hits += 1;
+                    assert_eq!(f.3, s.3, "different triangle");
+                    assert!((f.0 - s.0).abs() < 1e-6, "different t");
+                }
+                _ => panic!("one found a hit, the other did not: {fast:?} vs {slow:?}"),
+            }
+        }
+        assert!(hits > 1000, "the test should actually hit things ({hits})");
+    }
+
+    #[test]
+    fn mesh_bounds_contain_every_vertex() {
+        let m = soup();
+        let b = m.bounds().unwrap();
+        for &p in &m.positions {
+            assert!(p.cmpge(b.min).all() && p.cmple(b.max).all());
+        }
     }
     
 }

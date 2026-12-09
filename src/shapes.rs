@@ -1,5 +1,6 @@
 use glam::{Vec3, Vec2};
 use crate::material::Material;
+use crate::bvh::Aabb;
 
 pub struct Hit<'a>{
 
@@ -20,6 +21,12 @@ pub trait Shape: Sync{
 
     fn hit(&self, e: Vec3, d: Vec3, 
         t_min: f32, t_max: f32,) -> Option<Hit<'_>>;
+
+    //phase 3: addition to make the renderer faster, since my project is about 
+    //imnaged based lighting and not BVH this is an optional addition for speed
+    //it will allow me to render my images more times thus giving me more time to debug
+    //and test my code
+    fn bounds(&self) -> Option<Aabb> {None}
 
 }
 

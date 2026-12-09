@@ -13,6 +13,9 @@ mod polymesh;
 mod obj;
 mod texture;
 mod env;
+mod bvh;
+mod instance;
+mod lathe;
 use glam::{Vec3, Quat, Vec2};
 use crate::camera::Camera;
 use crate::film::Film;
@@ -27,6 +30,10 @@ use crate::polymesh::PolyMesh;
 use crate::obj::load_obj;
 use crate::texture::Texture;
 use crate::env::EnvMap;
+use crate::instance::Instance;
+use crate::lathe::{lathe, pawn_profile};
+use crate::bvh::USE_BVH;
+use std::sync::atomic::Ordering;
 use std::sync::Arc;
 use rand::{RngExt, SeedableRng, rngs::StdRng};
 use std::f32::consts::TAU;
@@ -100,6 +107,39 @@ fn phase2_mirror_glass_demo() {
         render(&close_up, &scene, &mut small, depth);
         small.save_tonemapped(&format!("phase2_glass_depth_{depth}.png"), 1.0);
     }
+}
+
+fn phase3_bvh_demo() {
+
+    let env = EnvMap::load("assets/green_point_park_4k.exr", 0.0);
+    let mut scene = Scene::new(Vec3::ZERO, Vec3::ZERO);
+    scene.set_env(env);
+
+    // one mesh, shared by every instance through the Arc
+    let pawn = Arc::new(lathe(&pawn_profile(), 128, Material::lambert(Vec3::ONE)));
+    eprintln!("pawn mesh: {} triangles", pawn.num_tri());
+
+    for row in 0..4 {
+        for col in 0..4 {
+            let place = Transform::new(Vec3::new(col as f32 - 1.5, 0.0, row as f32 - 1.5), Quat::IDENTITY, Vec3::ONE);
+            let mat = if (row + col) % 2 == 0 { Material::glass(1.5, Vec3::ONE) }
+                      else { Material::mirror(Vec3::splat(0.9)) };
+            scene.add(Instance::new(Arc::clone(&pawn), place, mat));
+        }
+    }
+    eprintln!("16 instances = {} triangles drawn, {} stored", 16 * pawn.num_tri(), pawn.num_tri());
+
+    let mut film = Film::new(640, 360);
+    let cam = Camera::new(Vec3::new(0.0, 3.2, 4.8), Vec3::new(0.0, 0.3, 0.0), Vec3::Y, 40.0, film.aspect());
+
+    for (label, on) in [("bvh", true), ("brute", false)] {
+        USE_BVH.store(on, Ordering::Relaxed);
+        let start = std::time::Instant::now();
+        render(&cam, &scene, &mut film, 8);
+        eprintln!("{label:>5}: {:?}", start.elapsed());
+        film.save_tonemapped(&format!("phase3_pawns_{label}.png"), 1.0);
+    }
+    USE_BVH.store(true, Ordering::Relaxed);
 }
 
 fn earth_demo() {
@@ -202,6 +242,7 @@ fn main() {
     match std::env::args().nth(1).as_deref() {
         Some("earth") => earth_demo(),
         Some("phase1") => phase1_env_demo(),
-        _ => phase2_mirror_glass_demo(),
+        Some("phase2") => phase2_mirror_glass_demo(),
+        _ => phase3_bvh_demo(),
     }
 }
