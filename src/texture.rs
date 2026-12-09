@@ -1,3 +1,5 @@
+//all changes made for the project will now be commented
+
 use glam::{Vec3, Vec2};
 
 #[derive(Debug)]
@@ -11,11 +13,14 @@ pub struct Texture{
 
 impl Texture{
 
-
+    //load now needs to keep real light values
     pub fn load(path: &str) -> Self{
 
+        //change from rgb9 -> rgb32f
+        //reaosn for this bieng that anything brighter than a 1.0 gets cut off at 
+        //255, park map that I am using has a sun of 59,000, it would just get cut off
         let dynamic = image::open(path).expect("could not read texture file");
-        let rgb_image = dynamic.to_rgb8();
+        let rgb_image = dynamic.to_rgb32f();
         let (w, h) = rgb_image.dimensions();
 
         let mut pixels: Vec<Vec3> = Vec::new();
@@ -24,10 +29,7 @@ impl Texture{
         for p in rgb_image.pixels(){
 
             let [r, g, b] = p.0;
-            
-
-            let pix = Vec3::new(r as f32/ 255.0 , g as f32/ 255.0, b as f32/ 255.0);
-            pixels.push(pix);
+            pixels.push(Vec3::new(r, g, b));
 
 
         }
@@ -51,6 +53,34 @@ impl Texture{
         let row = (uv.y * self.h as f32).floor() as i32;
 
         self.texel(col, row)
+
+    }
+
+    /**
+    bilinear lookup: blend teh 4 texels around uv by how close uv is to each. 
+    Texel (x, y) has its center at ((x + .5) / w, (y + .5) / h). we subtract .5 
+    to find which 4 centers surrond the point. we clamp the rows so tha tthe top row
+    never blands with the bottom row at the poles   
+    */
+    pub fn sample_bilinear(&self, uv: Vec2) -> Vec3{
+
+        let fx = uv.x * self.w as f32 - 0.5;
+        let fy = uv.y * self.h as f32 - 0.5;
+        
+        let x0 = fx.floor();
+        let y0 = fy.floor();
+        let tx = fx - x0;           //0..1 how far toward the right texel
+        let ty = fy - y0;           //0..1 how for toward the lower texel
+
+        let x0 = x0 as i32;
+        let max_row = self.h as i32 -1;
+        let y0c = (y0 as i32).clamp(0, max_row);
+        let y1c = (y0 as i32 + 1).clamp(0, max_row);
+        
+        let top     = self.texel(x0, y0c).lerp(self.texel(x0 + 1, y0c), tx);
+        let bottom  = self.texel(x0, y1c).lerp(self.texel(x0 + 1, y1c), tx);
+        
+        top.lerp(bottom, ty)
 
     }
 }
@@ -187,5 +217,34 @@ mod tests {
     fn sample_nan_does_not_panic() {
         // NaN as i32 is 0, so a bad uv shows up as texel (0, 0) instead of a crash
         assert_eq!(grid().sample_nearest(Vec2::new(f32::NAN, f32::NAN)), at(0, 0));
+    }
+
+        // ---------- sample_bilinear ----------
+
+    #[test]
+    fn bilinear_at_texel_center_is_that_texel() {
+        let t = grid();
+        let uv = Vec2::new(2.5 / 4.0, 0.5 / 2.0);       // center of texel (2, 0)
+        assert!((t.sample_bilinear(uv) - at(2, 0)).length() < 1e-6);
+    }
+
+    #[test]
+    fn bilinear_halfway_is_the_average() {
+        // the boundary between texel (1,0) and (2,0) is u = 2/4, at row 0's center
+        let t = grid();
+        let got = t.sample_bilinear(Vec2::new(2.0 / 4.0, 0.5 / 2.0));
+        let want = (at(1, 0) + at(2, 0)) * 0.5;
+        assert!((got - want).length() < 1e-6, "got {got:?}");
+    }
+
+    #[test]
+    fn bilinear_wraps_columns_but_clamps_rows() {
+        let t = grid();
+        // u = 0 sits between the last column and the first: blend of the two
+        let got = t.sample_bilinear(Vec2::new(0.0, 0.5 / 2.0));
+        assert!((got - (at(3, 0) + at(0, 0)) * 0.5).length() < 1e-6);
+        // v = 0 (the pole) must NOT pull in the bottom row
+        let got = t.sample_bilinear(Vec2::new(0.5 / 4.0, 0.0));
+        assert!((got - at(0, 0)).length() < 1e-6, "got {got:?}");
     }
 }

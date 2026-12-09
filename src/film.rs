@@ -65,7 +65,28 @@ impl Film{
 
     }
 
+    // Save an HDR film: tone map every pixel first, then write the png. 
+    // save() above just clamps, which turn evetything above 1.0 white
+    pub fn save_tonemapped(&self, path: &str, exposure: f32){
+        
+        let mapped = Film{
+            width: self.width,
+            height: self.height, 
+            pixels: self.pixels.iter().map(|&c| tone_map(c, exposure)).collect(),
+        };
+
+        mapped.save(path)
+    }
    
+}
+
+//Turn computed light, into a display value
+// //Lecture 17, slide 11 for reference
+pub fn tone_map(color: Vec3, exposure: f32) -> Vec3{
+
+    let c = color * exposure;               //exposure
+    let c = c / (Vec3::ONE + c);            //reinhard, per channel
+    c.powf(1.0/2.2)                         //gamma
 }
 
 fn to_u8(c: f32) -> u8{
@@ -163,5 +184,21 @@ mod tests {
         assert_eq!(img.get_pixel(2, 0), &Rgb([0, 0, 0])); // untouched stays black
 
         //std::fs::remove_file(&path).ok();
+    }
+
+        #[test]
+    fn tone_map_reinhard_values_from_the_slide() {
+        // with exposure 1 and before gamma: 1 -> 0.5, 4 -> 0.8, 9 -> 0.9
+        for (x, want) in [(1.0f32, 0.5f32), (4.0, 0.8), (9.0, 0.9)] {
+            let got = tone_map(Vec3::splat(x), 1.0).x.powf(2.2); // undo gamma
+            assert!((got - want).abs() < 1e-5, "{x} -> {got}");
+        }
+    }
+
+    #[test]
+    fn tone_map_never_reaches_one_and_keeps_black() {
+        assert_eq!(tone_map(Vec3::ZERO, 1.0), Vec3::ZERO);
+        let sun = tone_map(Vec3::splat(59_000.0), 1.0);
+        assert!(sun.x < 1.0 && sun.x > 0.99);
     }
 }

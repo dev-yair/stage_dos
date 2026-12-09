@@ -27,7 +27,7 @@ pub fn render(cam: &Camera, scene: &Scene, film: &mut Film){
 
             let color = match maybe_hit{
                 Some(h) => shade_pixel(&h, scene, pix_ray.direction()),
-                None => scene.background,
+                None => scene.miss(pix_ray.direction()), // was: scene.background
             };
 
             *px = color;

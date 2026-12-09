@@ -12,6 +12,7 @@ mod light;
 mod polymesh;
 mod obj;
 mod texture;
+mod env;
 use glam::{Vec3, Quat, Vec2};
 use crate::camera::Camera;
 use crate::film::Film;
@@ -25,6 +26,7 @@ use crate::light::Light;
 use crate::polymesh::PolyMesh;
 use crate::obj::load_obj;
 use crate::texture::Texture;
+use crate::env::EnvMap;
 use std::sync::Arc;
 use rand::{RngExt, SeedableRng, rngs::StdRng};
 use std::f32::consts::TAU;
@@ -32,7 +34,39 @@ use std::f32::consts::TAU;
 
 use std::f32::consts::PI;
 
-fn main() {
+// Phase 1 check: the park map as the background, seen from two directions,
+// and the same render saved two ways (clipped vs tone mapped, slide 12).
+fn phase1_env_demo() {
+
+    let env = EnvMap::load("assets/green_point_park_4k.exr", 0.0);
+
+    // the sun: the brightest pixel of this map is at (2386, 641) of 4096 x 2048
+    let sun_uv = Vec2::new(2386.5 / 4096.0, 641.5 / 2048.0);
+    let sun_dir = env.uv_to_dir(sun_uv);
+    eprintln!("sun direction {sun_dir}, elevation {:.1} deg",
+        sun_dir.y.asin().to_degrees());
+
+    let mut scene = Scene::new(Vec3::ZERO, Vec3::splat(0.1));
+    scene.set_env(env);
+
+    let mut film = Film::new(1024, 576);
+    let eye = Vec3::ZERO;
+
+    // looking straight ahead (-z): the center of the map
+    let ahead = Camera::new(eye, -Vec3::Z, Vec3::Y, 70.0, film.aspect());
+    render(&ahead, &scene, &mut film);
+    film.save_tonemapped("phase1_ahead.png", 1.0);
+    film.save("phase1_ahead_clipped.png");          // no tone map: everything > 1 goes white
+
+    // looking toward the sun, to check the lookup puts it where the map says
+    let at_sun = Camera::new(eye, sun_dir, Vec3::Y, 70.0, film.aspect());
+    let start = std::time::Instant::now();
+    render(&at_sun, &scene, &mut film);
+    eprintln!("env render: {:?}", start.elapsed());
+    film.save_tonemapped("phase1_sun.png", 1.0);
+}
+
+fn earth_demo() {
    
     //setting the color of the background 
     let background = Vec3::new(0.2,0.2,0.2);
@@ -125,4 +159,12 @@ fn main() {
     film.save("earth2.png")
     
     
+}
+
+fn main() {
+
+    match std::env::args().nth(1).as_deref() {
+        Some("earth") => earth_demo(),
+        _ => phase1_env_demo(),
+    }
 }

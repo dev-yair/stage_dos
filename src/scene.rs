@@ -1,13 +1,15 @@
 use glam::Vec3;
 use crate::shapes::{Hit, Shape};
 use crate::light::Light;
+use crate::env::EnvMap;
 
 pub struct Scene{
 
     shapes: Vec<Box<dyn Shape>>, 
     pub lights: Vec<Light>,
     pub ambient: Vec3, 
-    pub background: Vec3
+    pub background: Vec3,
+    pub env: Option<EnvMap>     //None = old flat background color
 
 
 }
@@ -16,7 +18,7 @@ impl Scene{
 
     pub fn new(background: Vec3, ambient: Vec3) -> Self{
 
-        Self{shapes: Vec::new(), lights: Vec::new(), background, ambient}
+        Self{shapes: Vec::new(), lights: Vec::new(), background, ambient, env: None}
 
     }
 
@@ -64,6 +66,24 @@ impl Scene{
         }
 
         false
+    }
+
+    //scene will take ownership of the map so it won't be copied
+    pub fn set_env(&mut self, env: EnvMap){
+
+        self.env = Some(env);
+
+    }
+
+
+    // What a ray sees when it hits nothing (Lecture 17)
+    // with a map, the light from direction d; without one the flat background
+    pub fn miss(&self, d: Vec3) -> Vec3{
+
+        match &self.env{
+            Some(env) => env.environment(d), 
+            None => self.background,
+        }
     }
 
 }
