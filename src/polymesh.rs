@@ -73,11 +73,11 @@ impl Shape for PolyMesh{
         //Turned to agree with vertex normals, in case the file's winding 
         //order disagrees with its normals 
         let mut n_geo = (b - a).cross(c - a).normalize();
-        if n_geo(n_shade) < 0.0 {n_geo = -n_geo;}
+        if n_geo.dot(n_shade) < 0.0 {n_geo = -n_geo;}
 
         //entering or leaving, decided by the flat face not the smoothed one
         
-        let fron_face = d.dot(n_geo) < 0.0;
+        let front_face = d.dot(n_geo) < 0.0;
         let n = if front_face {n_shade} else {-n_shade}; //face the ray
 
         let p = e + th * d;

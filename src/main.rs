@@ -54,16 +54,52 @@ fn phase1_env_demo() {
 
     // looking straight ahead (-z): the center of the map
     let ahead = Camera::new(eye, -Vec3::Z, Vec3::Y, 70.0, film.aspect());
-    render(&ahead, &scene, &mut film);
+    render(&ahead, &scene, &mut film, 5);
     film.save_tonemapped("phase1_ahead.png", 1.0);
     film.save("phase1_ahead_clipped.png");          // no tone map: everything > 1 goes white
 
     // looking toward the sun, to check the lookup puts it where the map says
     let at_sun = Camera::new(eye, sun_dir, Vec3::Y, 70.0, film.aspect());
     let start = std::time::Instant::now();
-    render(&at_sun, &scene, &mut film);
+    render(&at_sun, &scene, &mut film, 5);
     eprintln!("env render: {:?}", start.elapsed());
     film.save_tonemapped("phase1_sun.png", 1.0);
+}
+
+// Phase 2 check: chrome, glass and matte balls in the park (lecture 17 slide 3),
+// plus the same glass ball at four depth limits (lecture 10 slide 21).
+fn phase2_mirror_glass_demo() {
+
+    let env = EnvMap::load("assets/green_point_park_4k.exr", 0.0);
+    let sun_dir = env.uv_to_dir(Vec2::new(2386.5 / 4096.0, 641.5 / 2048.0));
+
+    let mut scene = Scene::new(Vec3::ZERO, Vec3::splat(0.15));
+    scene.set_env(env);
+
+    // until phase 5 lights the matte ball from the map, a far point light
+    // in the sun's direction stands in for the sun
+    scene.add_lights(Light::new(sun_dir * 100.0, Vec3::splat(1.0)));
+
+    let ball = |x: f32| Transform::new(Vec3::new(x, 0.0, 0.0), Quat::IDENTITY, Vec3::splat(0.8));
+    scene.add(Sphere::new(ball(-1.8), Material::mirror(Vec3::splat(0.95))));     // chrome
+    scene.add(Sphere::new(ball(0.0), Material::glass(1.5, Vec3::ONE)));          // clear glass
+    scene.add(Sphere::new(ball(1.8), Material::new(Vec3::splat(0.6), Vec3::splat(0.3), 40.0))); // matte
+
+    let mut film = Film::new(1024, 576);
+    let cam = Camera::new(Vec3::new(0.0, 0.4, 5.5), Vec3::ZERO, Vec3::Y, 38.0, film.aspect());
+
+    let start = std::time::Instant::now();
+    render(&cam, &scene, &mut film, 8);
+    eprintln!("phase 2 render: {:?}", start.elapsed());
+    film.save_tonemapped("phase2_balls.png", 1.0);
+
+    // depth strip: close-up on the glass ball
+    let close_up = Camera::new(Vec3::new(0.0, 0.2, 3.0), Vec3::ZERO, Vec3::Y, 35.0, 1.0);
+    let mut small = Film::new(400, 400);
+    for depth in [1, 2, 3, 8] {
+        render(&close_up, &scene, &mut small, depth);
+        small.save_tonemapped(&format!("phase2_glass_depth_{depth}.png"), 1.0);
+    }
 }
 
 fn earth_demo() {
@@ -145,17 +181,17 @@ fn earth_demo() {
     //render the images, showing all the hits and ray intersects
     let start = std::time::Instant::now();
 
-    render(&cam, &text_scene, &mut film);
+    render(&cam, &text_scene, &mut film, 5);
     eprintln!("spot render: {:?}", start.elapsed());
     film.save("earth.png");
     
 
 
-    render(&cam1, &text_scene, &mut film);
+    render(&cam1, &text_scene, &mut film, 5);
     film.save("earth1.png");
 
 
-    render(&cam2, &text_scene, &mut film);
+    render(&cam2, &text_scene, &mut film, 5);
     film.save("earth2.png")
     
     
@@ -165,6 +201,7 @@ fn main() {
 
     match std::env::args().nth(1).as_deref() {
         Some("earth") => earth_demo(),
-        _ => phase1_env_demo(),
+        Some("phase1") => phase1_env_demo(),
+        _ => phase2_mirror_glass_demo(),
     }
 }
