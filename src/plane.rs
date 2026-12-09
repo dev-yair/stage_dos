@@ -32,10 +32,11 @@ impl Shape for Plane{
 
         let t = (a - e).dot(n)  / denom;            // the whole solution 
         if t < t_min || t > t_max {return None; }   //behind us, or too far
+        
+        let front_face = denom < 0.0;
+        let n = if front_face {n} else {-n};    //face the ray
 
-        let n = if denom < 0.0 { n } else {-n};     //face the ray
-
-        Some(Hit{t, p: e + t * d, n, mat: &self.mat, uv: None})
+        Some(Hit{t, p: e + t * d, n, mat: &self.mat, uv: None, front_face})
 
     }
 

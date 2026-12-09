@@ -44,9 +44,16 @@ impl Shape for Sphere{
 
         let p = e + t * d;
 
-        let n = (p - cent)/rad;
+        let outward = (p - cent)/rad;
 
-        Some(Hit {t, p, n, mat:&self.mat, uv:Some(spherical_uv(n))})
+        //refraciton needs to know if the ray is entering or leaving
+        //going against the outward normal (d . n < 0) means from the outside
+
+        let front_face = d.dot(outward) < 0.0;
+        let n = if front_face {outward} else {-outward};
+
+        //uv comes from the OUTWARD normal, so the texture doesn't flip inside the sphere
+        Some(Hit {t, p, n, mat:&self.mat, uv:Some(spherical_uv(outward)), front_face})
     }
 
     
@@ -164,7 +171,9 @@ mod tests {
             .expect("ray from inside should hit the far wall");
         assert!((h.t - 1.0).abs() < EPS);
         assert_vec3_approx(h.p, Vec3::new(0.0, 0.0, -1.0));
-        assert_vec3_approx(h.n, Vec3::new(0.0, 0.0, -1.0));
+        // Phase 2: from inside, the normal is flipped to face the ray (it was (0,0,-1))
+        assert_vec3_approx(h.n, Vec3::new(0.0, 0.0, 1.0));
+        assert!(!h.front_face, "a hit from inside is a back face");
     }
  
     #[test]
@@ -236,4 +245,14 @@ mod tests {
         assert!((closest_t - 4.0).abs() < EPS);
         assert_eq!(winner, Some(1)); // the near sphere (index 1) wins
     }
+
+    #[test]
+    fn hit_from_outside_is_front_face() {
+        let s = unit_sphere();
+        let h = s.hit(Vec3::new(0.0, 0.0, 5.0), Vec3::new(0.0, 0.0, -1.0), T_MIN, T_MAX).unwrap();
+        assert!(h.front_face);
+        assert!(h.n.dot(Vec3::new(0.0, 0.0, -1.0)) < 0.0, "n faces the ray");
+    }
+
+    
 }

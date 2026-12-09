@@ -8,6 +8,9 @@ pub struct Hit<'a>{
     pub n: Vec3,            // unit surface normal at p 
     pub mat: &'a Material,   // from the shape that gets hit
     pub uv: Option<Vec2>
+    pub front_face: bool,   //true: the ray hit the OUTSIDE(entering the object)
+                            //false: it hit from INSIDE(leaving it), so n was flipped
+                            //have to know air-> glass or glass-> air lecture 10
 }
 
 

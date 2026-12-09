@@ -63,16 +63,28 @@ impl Shape for PolyMesh{
         }
 
         let (th, beta, gamma, tri) = best?;
-        let ([_, _, _], [na, nb, nc]) = self.fetch_tri(tri);
+        let ([a, b, c], [na, nb, nc]) = self.fetch_tri(tri);
         
+        // smooth (shading) normal: blend of the 3 vertex normals
         let alpha = 1.0 - beta - gamma;
-        let mut n = (alpha * na + beta * nb + gamma * nc).normalize();
-        if n.dot(d) > 0.0 {n = -n};
+        let  n_shade = (alpha * na + beta * nb + gamma * nc).normalize();
+
+        //geometric normal: the flat face's real normal from teh corners
+        //Turned to agree with vertex normals, in case the file's winding 
+        //order disagrees with its normals 
+        let mut n_geo = (b - a).cross(c - a).normalize();
+        if n_geo(n_shade) < 0.0 {n_geo = -n_geo;}
+
+        //entering or leaving, decided by the flat face not the smoothed one
+        
+        let fron_face = d.dot(n_geo) < 0.0;
+        let n = if front_face {n_shade} else {-n_shade}; //face the ray
+
         let p = e + th * d;
 
 
 
-        Some(Hit{t: th, p, n, mat: &self.mat, uv:None})
+        Some(Hit{t: th, p, n, mat: &self.mat, uv:None, front_face})
     }
 }
 
@@ -506,4 +518,25 @@ mod tests {
         let h = shapes[0].hit(Vec3::ZERO, Vec3::new(0.0, 0.0, -1.0), 1e-3, f32::INFINITY);
         assert!(h.is_some());
     }
+
+        #[test]
+    fn mesh_front_face_from_front_and_back() {
+        let m = two_layers();
+        let front = m.hit(Vec3::ZERO, Vec3::new(0.0, 0.0, -1.0), 1e-3, f32::INFINITY).unwrap();
+        assert!(front.front_face);
+        let back = m.hit(Vec3::new(0.0, 0.0, -10.0), Vec3::Z, 1e-3, f32::INFINITY).unwrap();
+        assert!(!back.front_face);
+    }
+
+    #[test]
+    fn mesh_front_face_ignores_reversed_winding() {
+        // same triangle wound backwards (normal by winding = -z) but vertex normals say +z:
+        // the vertex normals win, so a ray coming down -z still enters from the front
+        let positions = vec![Vec3::new(-1.0, -1.0, -3.0), Vec3::new(0.0, 1.0, -3.0), Vec3::new(1.0, -1.0, -3.0)];
+        let m = PolyMesh::new(positions, vec![Vec3::Z], vec![[0, 1, 2]], vec![[0, 0, 0]], gray());
+        let h = m.hit(Vec3::ZERO, Vec3::new(0.0, 0.0, -1.0), 1e-3, f32::INFINITY).unwrap();
+        assert!(h.front_face);
+        assert!((h.n - Vec3::Z).length() < 1e-5);
+    }
+    
 }
