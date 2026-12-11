@@ -9,7 +9,9 @@ pub struct Scene{
     pub lights: Vec<Light>,
     pub ambient: Vec3, 
     pub background: Vec3,
-    pub env: Option<EnvMap>     //None = old flat background color
+    pub env: Option<EnvMap>,    //None = old flat background color
+    pub firefly_clamp: f32,     //phase 5c: brightest a boucne sample may be
+    pub importance_sampling: bool, //aim at the map's bright parts 
 
 
 }
@@ -18,7 +20,8 @@ impl Scene{
 
     pub fn new(background: Vec3, ambient: Vec3) -> Self{
 
-        Self{shapes: Vec::new(), lights: Vec::new(), background, ambient, env: None}
+        Self{shapes: Vec::new(), lights: Vec::new(), background, ambient, 
+            env: None, firefly_clamp: f32::INFINITY, importance_sampling: true}
 
     }
 
