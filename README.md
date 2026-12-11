@@ -131,21 +131,36 @@ brute: 4.8165911s
 
 CODE MAP
 
-src/
-  main.rs       picks a demo from the command line
-  demos.rs      every scene and camera: the hero, before/after, bug/fix, measurements
-  render.rs     render loop (spp, rayon), trace/shade, glass, mirror, diffuse + MIS
-  env.rs        EnvMap: lookup, yaw, importance-sampling CDFs, sample(), pdf()
-  texture.rs    image loading (incl. .exr), nearest and bilinear lookup
-  film.rs       pixel buffer, Reinhard tone map, PNG output
-  scene.rs      shapes, lights, map, closest_hit / any_hit (shadow rays)
-  material.rs   lambert, phong, mirror (km), glass (ior, kt)
-  bvh.rs        bounding volume hierarchy
-  instance.rs   one mesh, many placements
-  polymesh.rs   triangle mesh + its BVH
-  obj.rs        OBJ loader: n-gons, negative indices, flat normals, groups
-  lathe.rs      surface of revolution (the pawns in the BVH demo)
-  sphere.rs, plane.rs, shapes.rs, camera.rs, transform.rs, light.rs, ray.rs
+src
+
+main.rs       picks a demo from the command line
+
+demos.rs      every scene and camera: the hero, before/after, bug/fix, measurements
+
+render.rs     render loop (spp, rayon), trace/shade, glass, mirror, diffuse + MIS
+
+env.rs        EnvMap: lookup, yaw, importance-sampling CDFs, sample(), pdf()
+
+texture.rs    image loading (incl. .exr), nearest and bilinear lookup
+
+film.rs       pixel buffer, Reinhard tone map, PNG output
+
+scene.rs      shapes, lights, map, closest_hit / any_hit (shadow rays)
+
+material.rs   lambert, phong, mirror (km), glass (ior, kt)
+
+bvh.rs        bounding volume hierarchy
+
+instance.rs   one mesh, many placements
+
+polymesh.rs   triangle mesh + its BVH
+
+obj.rs        OBJ loader: n-gons, negative indices, flat normals, groups
+
+lathe.rs      surface of revolution (the pawns in the BVH demo)
+
+sphere.rs, plane.rs, shapes.rs, camera.rs, transform.rs, light.rs, ray.rs
+
 
 References
 1. J. F. Blinn and M. E. Newell. "Texture and Reflection in Computer Generated Images." Communications of the ACM 19(10), 1976. (environment/reflection mapping)
